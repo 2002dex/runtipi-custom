@@ -48,3 +48,28 @@ body {
 .objects-dropdown .badge.bg-primary {
   color: var(--bs-white);
 }
+
+/* Tabler CSS variable fallbacks for legacy or bootstrap-prefixed vars */
+:root,
+[data-bs-theme=light] {
+  --bs-secondary-bg: var(--tblr-bg-surface-secondary, #f8fafc);
+  --bs-body-bg: var(--tblr-body-bg, #ffffff);
+  --bs-body-color: var(--tblr-body-color, #1f2937);
+}
+[data-bs-theme=dark] {
+  --bs-secondary-bg: var(--tblr-bg-surface-secondary, #1f2937);
+  --bs-body-bg: var(--tblr-body-bg, #111827);
+  --bs-body-color: var(--tblr-body-color, #f9fafb);
+}
+
+/* Badge text color fixes across light and dark themes */
+.badge.bg-primary,
+.badge.bg-success,
+.badge.bg-danger,
+.badge.bg-secondary,
+.badge.bg-dark {
+  color: #ffffff !important;
+}
+.badge.bg-warning {
+  color: #111827 !important;
+}

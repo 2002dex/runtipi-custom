@@ -404,10 +404,10 @@ export default function ExternalUsbPage() {
 
       {/* Device List Table */}
       {devices.length === 0 ? (
-        <div className="text-muted mb-3">{t('EXTERNAL_USB_NO_DEVICES', 'No USB devices found.')}</div>
+        <div className="text-secondary mb-3">{t('EXTERNAL_USB_NO_DEVICES', 'No USB devices found.')}</div>
       ) : (
         <div className="d-flex flex-column gap-1 mb-3">
-          <div className="d-flex px-2 py-1 fw-semibold" style={{ backgroundColor: 'var(--bs-secondary-bg)' }}>
+          <div className="d-flex px-2 py-1 fw-semibold bg-surface-secondary border-bottom text-body" style={{ backgroundColor: 'var(--tblr-bg-surface-secondary, var(--bs-secondary-bg))' }}>
             <div className="flex-grow-1">{t('EXTERNAL_USB_COL_NAME', 'Name')}</div>
             <div style={{ width: '10rem' }}>{t('EXTERNAL_USB_COL_SIZE', 'Size')}</div>
             <div style={{ width: '14rem' }}>{t('EXTERNAL_USB_COL_MODEL', 'Model')}</div>
@@ -421,7 +421,7 @@ export default function ExternalUsbPage() {
             const isSelected = selectedDevice === d.device;
 
             return (
-              <div key={d.device} className="d-flex align-items-center px-2 py-1 border-bottom" style={{ gap: '0.5rem' }}>
+              <div key={d.device} className="d-flex align-items-center px-2 py-1 border-bottom text-body" style={{ gap: '0.5rem' }}>
                 <div className="flex-grow-1 font-monospace" style={{ wordBreak: 'break-all' }}>{name}</div>
                 <div style={{ width: '10rem' }}>{d.size || '-'}</div>
                 <div style={{ width: '14rem' }}>{d.model || '-'}</div>
@@ -509,12 +509,12 @@ export default function ExternalUsbPage() {
       {/* BACKUP TAB CONTENT */}
       {activeTab === 'backup' && (
         <div className="mt-2">
-          {selectedDevice && (
-            <div className="card mb-3 p-3" style={{ backgroundColor: 'var(--bs-secondary-bg)' }}>
+          {selectedDevice ? (
+            <div className="card mb-3 p-3 bg-surface-secondary border text-body" style={{ backgroundColor: 'var(--tblr-bg-surface-secondary, var(--bs-secondary-bg))' }}>
               <div className="d-flex align-items-center justify-content-between">
                 <div>
-                  <strong>Selected Device:</strong> <span className="font-monospace">{selectedDevice}</span>
-                  {isMounted && <span className="badge bg-success ms-2">Mounted</span>}
+                  <strong className="text-body">Selected Device:</strong> <span className="font-monospace text-body ms-1">{selectedDevice}</span>
+                  {isMounted && <span className="badge bg-success text-white ms-2">Mounted</span>}
                 </div>
                 <div className="d-flex gap-2">
                   {!isMounted ? (
@@ -555,22 +555,26 @@ export default function ExternalUsbPage() {
                 </div>
               </div>
             </div>
+          ) : (
+            <div className="card mb-3 p-3 bg-surface-secondary border text-secondary" style={{ backgroundColor: 'var(--tblr-bg-surface-secondary, var(--bs-secondary-bg))' }}>
+              {t('EXTERNAL_USB_BACKUP_NO_DEVICE_SELECTED', 'No device selected. Please select a USB device from the list above to perform backup operations.')}
+            </div>
           )}
 
           {/* 5-Second Polling Percent Display Section */}
-          {copyStatus && copyStatus.status && copyStatus.status !== 'waiting' && (
-            <div className="card p-3 mt-3 border">
+          {copyStatus?.status && copyStatus.status !== 'waiting' && (
+            <div className="card p-3 mt-3 border text-body">
               <div className="d-flex align-items-center justify-content-between">
                 <div>
-                  <span className="fw-bold fs-4">
+                  <span className="fw-bold fs-4 text-body">
                     Percent Completed: {copyStatus.percent ?? 0}%
                   </span>
                 </div>
                 <div>
-                  {copyStatus.status === 'running' && <span className="badge bg-primary fs-6">Copying...</span>}
-                  {copyStatus.status === 'completed' && <span className="badge bg-success fs-6">Completed</span>}
+                  {copyStatus.status === 'running' && <span className="badge bg-primary text-white fs-6">Copying...</span>}
+                  {copyStatus.status === 'completed' && <span className="badge bg-success text-white fs-6">Completed</span>}
                   {copyStatus.status === 'stopped' && <span className="badge bg-warning text-dark fs-6">Stopped</span>}
-                  {copyStatus.status === 'error' && <span className="badge bg-danger fs-6">Failed</span>}
+                  {copyStatus.status === 'error' && <span className="badge bg-danger text-white fs-6">Failed</span>}
                 </div>
               </div>
 

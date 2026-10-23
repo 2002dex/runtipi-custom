@@ -42,6 +42,9 @@ export default [
 
     // Utility route
     ...prefix('utility', [index('./modules/utility/pages/utility-page.tsx', { id: 'utility' })]),
+
+    // Drive Setup route
+    ...prefix('drive-setup', [index('./modules/config/pages/config-page.tsx', { id: 'drive-setup' })]),
   ]),
   route('*', './routes/not-found.tsx'),
 ] satisfies RouteConfig;

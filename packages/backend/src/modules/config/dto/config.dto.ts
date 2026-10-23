@@ -16,35 +16,8 @@ const appStatusSchema = type({
 
 export class AppStatusDto extends createArkDto(appStatusSchema, { name: 'AppStatusDto' }) {}
 
-/* ---------- CameraInput ---------- */
-const cameraInputSchema = type({
-  path: 'string',
-  roles: type('string[]').default(() => []),
-});
 
-export class CameraInputDto extends createArkDto(cameraInputSchema, { name: 'CameraInputDto' }) {}
 
-/* ---------- Camera ---------- */
-const cameraSchema = type({
-  name: 'string',
-  ip: 'string?',
-  user: 'string?',
-  password: 'string?',
-  inputs: type({ path: 'string', roles: type('string[]').default(() => []) })
-    .array()
-    .default(() => []),
-  objects: type('string[]').default(() => []),
-  record: type('boolean').default(true),
-});
-
-export class CameraDto extends createArkDto(cameraSchema, { name: 'CameraDto' }) {}
-
-/* ---------- FrigateConfig ---------- */
-const frigateConfigSchema = type({
-  cameras: cameraSchema.array(),
-});
-
-export class FrigateConfigDto extends createArkDto(frigateConfigSchema, { name: 'FrigateConfigDto' }) {}
 
 /* ---------- SyncResponse ---------- */
 const syncResponseSchema = type({
@@ -251,3 +224,76 @@ const ipv6VerifySchema = type({
 });
 
 export class Ipv6VerifyDto extends createArkDto(ipv6VerifySchema, { name: 'Ipv6VerifyDto' }) {}
+
+/* ---------- Drive Setup & ZFS Pool ---------- */
+const driveItemSchema = type({
+  name: 'string',
+  device: 'string',
+  size: 'string',
+  'sizeBytes?': 'number | string | null',
+  type: 'string',
+  'model?': 'string | null',
+  'serial?': 'string | null',
+  'rota?': 'boolean | number | string | null',
+  'mountpoint?': 'string | null',
+});
+
+const driveListSchema = type({
+  timestamp: 'string?',
+  devices: driveItemSchema.array(),
+  error: 'string?',
+});
+
+const zpoolCreateSchema = type({
+  poolName: 'string = "mypool"',
+  mountpoint: 'string = "/mnt/storage"',
+  raidType: 'string > 0',
+  drives: 'string[] > 0',
+});
+
+const zpoolCreateStatusSchema = type({
+  ok: 'boolean',
+  status: 'string',
+  message: 'string?',
+  error: 'string?',
+  poolName: 'string?',
+  mountpoint: 'string?',
+  appDataPath: 'string?',
+  raidType: 'string?',
+  drives: type('string[]').optional(),
+});
+
+const zpoolStatusSchema = type({
+  poolName: 'string?',
+  mountpoint: 'string?',
+  health: 'string?',
+  size: 'number?',
+  alloc: 'number?',
+  free: 'number?',
+  percentUsed: 'number?',
+  appDataPath: 'string?',
+  exists: 'boolean',
+  error: 'string?',
+  layout: 'string?',
+  drives: type('object[] | string[]').optional(),
+});
+
+export class DriveItemDto extends createArkDto(driveItemSchema, { name: 'DriveItemDto' }) {}
+export class DriveListDto extends createArkDto(driveListSchema, { name: 'DriveListDto' }) {}
+export class ZpoolCreateDto extends createArkDto(zpoolCreateSchema, { name: 'ZpoolCreateDto', input: true }) {}
+export class ZpoolCreateStatusDto extends createArkDto(zpoolCreateStatusSchema, { name: 'ZpoolCreateStatusDto' }) {}
+export class ZpoolStatusDto extends createArkDto(zpoolStatusSchema, { name: 'ZpoolStatusDto' }) {}
+
+/* ---------- Setup Mode ---------- */
+const setupStatusSchema = type({
+  setup: 'boolean',
+  'message?': 'string',
+});
+
+const setupUpdateSchema = type({
+  'setup?': 'boolean',
+});
+
+export class SetupStatusDto extends createArkDto(setupStatusSchema, { name: 'SetupStatusDto' }) {}
+export class SetupUpdateDto extends createArkDto(setupUpdateSchema, { name: 'SetupUpdateDto', input: true }) {}
+

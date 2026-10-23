@@ -11,6 +11,7 @@ export type ModalType = 'default' | 'primary' | 'success' | 'info' | 'warning' |
 type ModalProps = {
   size?: Sizes;
   type?: ModalType;
+  hideCloseButton?: boolean;
 };
 
 const Dialog = DialogPrimitive.Root;
@@ -40,14 +41,16 @@ const DialogOverlay = ({ className, ...props }: React.ComponentProps<typeof Dial
   <DialogPrimitive.Overlay className={clsx('', className)} {...props} />
 );
 
-const DialogContent = ({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Content> & ModalProps) => (
+const DialogContent = ({ className, children, hideCloseButton, ...props }: React.ComponentProps<typeof DialogPrimitive.Content> & ModalProps) => (
   <DialogPortal type={props.type} size={props.size}>
     <DialogOverlay />
     <DialogPrimitive.Content className={clsx('modal-content mt-1', className)} {...props}>
       {children}
-      <DialogPrimitive.Close className="btn-close" aria-label="Close dialog">
-        <span data-testid="modal-close-button" className="btn-close" aria-hidden="true" />
-      </DialogPrimitive.Close>
+      {!hideCloseButton && (
+        <DialogPrimitive.Close className="btn-close" aria-label="Close dialog">
+          <span data-testid="modal-close-button" className="btn-close" aria-hidden="true" />
+        </DialogPrimitive.Close>
+      )}
     </DialogPrimitive.Content>
   </DialogPortal>
 );

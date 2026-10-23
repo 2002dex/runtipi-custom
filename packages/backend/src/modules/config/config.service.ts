@@ -1,12 +1,9 @@
 import path from 'node:path';
-import http from 'node:http';
-import * as yaml from 'yaml';
 import { Injectable } from '@nestjs/common';
 import { ConfigurationService } from '@/core/config/configuration.service';
 import { FilesystemService } from '@/core/filesystem/filesystem.service';
 import { AppsService } from '@/modules/apps/apps.service';
 import { createAppUrn } from '@/common/helpers/app-helpers';
-import { execFileAsync } from '@/common/helpers/exec-helpers';
 import fs from 'node:fs';
 
 const STATE_DIR = '/data/state';
@@ -46,11 +43,22 @@ export class ConfigService {
     const stateDir = this.getStateDir();
     const ipv6File = path.join(stateDir, 'ipv6.txt');
 
+    // Write "ipv6" to command.txt to trigger the shell watcher
+    const { mtimeMs } = await this.writeCommand('ipv6');
+
+    // Wait for ipv6.txt to be written/updated by the watcher
+    try {
+      await this.waitForStableFile(ipv6File, mtimeMs, { timeoutMs: 30000, pollMs: 1000, stableForMs: 1500 });
+    } catch {
+      // Timed out waiting; fall through to read whatever is there
+    }
+
+    // Read ipv6.txt
     try {
       if (await this.fs.pathExists(ipv6File)) {
         const text = await this.fs.readTextFile(ipv6File);
         const trimmed = (text || '').trim();
-        if (trimmed) {
+        if (trimmed && trimmed.toLowerCase() !== 'not found') {
           return { supported: true, ipv6: trimmed, message: 'Supports Jitsi Meet' };
         }
       }
@@ -64,85 +72,6 @@ export class ConfigService {
     };
   }
 
-  private async runIpv6CheckViaDockerSocket(): Promise<string | null> {
-    const socketPath = '/var/run/docker.sock';
-    if (!fs.existsSync(socketPath)) return null;
-
-    const request = (pathStr: string, method = 'GET', body?: unknown): Promise<{ status: number; raw: string }> => {
-      return new Promise((resolve, reject) => {
-        const req = http.request(
-          {
-            socketPath,
-            path: pathStr,
-            method,
-            headers: body
-              ? {
-                  'Content-Type': 'application/json',
-                  'Content-Length': Buffer.byteLength(JSON.stringify(body)),
-                }
-              : undefined,
-          },
-          (res) => {
-            let data = '';
-            res.on('data', (chunk) => {
-              data += chunk.toString();
-            });
-            res.on('end', () => resolve({ status: res.statusCode || 500, raw: data }));
-          },
-        );
-        req.on('error', reject);
-        req.setTimeout(8000, () => {
-          req.destroy();
-          reject(new Error('Timeout'));
-        });
-        if (body) req.write(JSON.stringify(body));
-        req.end();
-      });
-    };
-
-    try {
-      let imageName = 'smritimegh';
-      const hostname = process.env.HOSTNAME;
-      if (hostname) {
-        try {
-          const selfRes = await request(`/containers/${hostname}/json`);
-          if (selfRes.status === 200) {
-            const parsed = JSON.parse(selfRes.raw);
-            if (parsed?.Config?.Image) {
-              imageName = parsed.Config.Image;
-            }
-          }
-        } catch (_) {}
-      }
-
-      const createRes = await request('/containers/create', 'POST', {
-        Image: imageName,
-        Cmd: ['curl', '-6', '-fsS', '--max-time', '5', 'https://ifconfig.me'],
-        HostConfig: {
-          NetworkMode: 'host',
-          AutoRemove: true,
-        },
-      });
-
-      if (createRes.status !== 201) return null;
-      const containerData = JSON.parse(createRes.raw);
-      const containerId = containerData?.Id;
-      if (!containerId) return null;
-
-      await request(`/containers/${containerId}/start`, 'POST');
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-
-      const logsRes = await request(`/containers/${containerId}/logs?stdout=true&stderr=true`);
-      const match = logsRes.raw.match(/([0-9a-fA-F]{1,4}:[0-9a-fA-F:]+:[0-9a-fA-F]{1,4})/);
-      return (match && match[1]) ? match[1] : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  async getFrigateStatus() {
-    return this.getAppStatusByName('frigate');
-  }
 
   async getJellyfinStatus() {
     return this.getAppStatusByName('jellyfin');
@@ -165,184 +94,10 @@ export class ConfigService {
     const installed = await this.apps.getInstalledApps();
     const app = installed.find((a) => a?.app?.appName === name);
     if (!app) return { installed: false } as const;
-    const urn = createAppUrn(name as 'frigate' | 'jellyfin', app.app.appStoreSlug);
+    const urn = createAppUrn(name as 'jellyfin', app.app.appStoreSlug);
     return { installed: true, urn } as const;
   }
 
-  private async getFrigateAppDataDir() {
-    const status = await this.getFrigateStatus();
-    if (!status.installed || !status.urn) throw new Error('Frigate is not installed');
-
-    const { directories } = this.config.getConfig();
-    const [appName, appStoreId] = ['frigate', status.urn.split(':')[1]];
-
-    const dataDir = path.join(directories.appDataDir, appStoreId, appName);
-    return dataDir;
-  }
-
-  async readFrigateConfig(): Promise<{
-    cameras: Array<{
-      name: string;
-      ip?: string;
-      user?: string;
-      password?: string;
-      objects?: string[];
-      record?: boolean;
-      inputs?: Array<{ path: string; roles: string[] }>;
-    }>;
-  }> {
-    const base = await this.getFrigateAppDataDir();
-    // Use only the primary path: frigate/data/config/config.yml
-    const filePath = path.join(base, 'data', 'config', 'config.yml');
-
-    if (!(await this.fs.pathExists(filePath))) {
-      // Nothing yet; return empty cameras
-      return { cameras: [] };
-    }
-
-    const text = (await this.fs.readTextFile(filePath)) || '';
-    let data: any = {};
-    try {
-      data = yaml.parse(text || '') || {};
-    } catch (_) {
-      data = {};
-    }
-
-    const out: Array<{
-      name: string;
-      ip?: string;
-      user?: string;
-      password?: string;
-      objects?: string[];
-      record?: boolean;
-      inputs?: Array<{ path: string; roles: string[] }>;
-    }> = [];
-    if (data?.cameras && typeof data.cameras === 'object') {
-      for (const [name, cfg] of Object.entries<any>(data.cameras)) {
-        const inputs: Array<{ path: string; roles: string[] }> = [];
-
-        // Extract inputs from ffmpeg configuration
-        if (Array.isArray(cfg?.ffmpeg?.inputs)) {
-          cfg.ffmpeg.inputs.forEach((input: any) => {
-            const rolesRaw = Array.isArray(input.roles) ? input.roles : [];
-            const roles = rolesRaw.map((r: any) => String(r).toLowerCase());
-            const validRoles = roles.filter((r: string) => ['detect', 'record', 'audio'].includes(r));
-            inputs.push({
-              path: input.path || '',
-              roles: validRoles,
-            });
-          });
-        }
-
-        // Best-effort extraction of ip/user/password from first RTSP path for backward compatibility
-        let ip = '';
-        let user: string | undefined;
-        let password: string | undefined;
-        const pathStr = inputs[0]?.path || '';
-        // Regex to extract user, password, ip/host, port, and the full path
-        const m = String(pathStr).match(/^rtsp:\/\/(([^:\/@]+)(:([^\/@]+))?@)?([^\/:]+)(:\d+)?(\/.*)?$/);
-        if (m) {
-          user = m[2];
-          password = m[4];
-          ip = m[5] ?? '';
-        } else {
-          // Try to extract just the host/ip from the path
-          const simpleMatch = String(pathStr).match(/^rtsp:\/\/(.*?)(\/|$)/);
-          if (simpleMatch) {
-            ip = simpleMatch[1] ?? '';
-          }
-        }
-
-        // Extract objects from objects.track structure
-        let objects: string[] = [];
-        if (cfg?.objects?.track && Array.isArray(cfg.objects.track)) {
-          objects = cfg.objects.track;
-        } else if (Array.isArray(cfg?.detect?.objects)) {
-          // Fallback to old structure for backward compatibility
-          objects = cfg.detect.objects;
-        }
-
-        const record = Boolean(cfg?.record?.enabled ?? true);
-        out.push({ name, ip, user, password, objects, record, inputs });
-      }
-    }
-
-    return { cameras: out };
-  }
-
-  async writeFrigateConfig(body: {
-    cameras: Array<{
-      name: string;
-      ip?: string;
-      user?: string;
-      password?: string;
-      objects?: string[];
-      record?: boolean;
-      inputs?: Array<{ path: string; roles: string[] }>;
-    }>;
-  }) {
-    const base = await this.getFrigateAppDataDir();
-    // Use only the primary path: frigate/data/config/config.yml
-    const filePath = path.join(base, 'data', 'config', 'config.yml');
-
-    // Read existing config to preserve non-camera sections
-    let existingConfig: any = {};
-    if (await this.fs.pathExists(filePath)) {
-      const text = (await this.fs.readTextFile(filePath)) || '';
-      try {
-        existingConfig = yaml.parse(text || '') || {};
-      } catch (_) {
-        existingConfig = {};
-      }
-    }
-
-    // Build cameras config from the provided cameras
-    const cameras: any = {};
-    for (const cam of body.cameras) {
-      let inputs: Array<{ path: string; roles: string[] }> = [];
-
-      if (cam.inputs && cam.inputs.length > 0) {
-        // Use the provided inputs (normalize roles to lowercase and filter valid)
-        inputs = cam.inputs.map((input) => {
-          const roles = Array.from(new Set((input.roles || []).map((r: any) => String(r).toLowerCase()))).filter((r) =>
-            ['detect', 'record', 'audio'].includes(r),
-          );
-          return {
-            path: input.path,
-            roles,
-          };
-        });
-      } else if (cam.ip) {
-        // Fallback to old behavior for backward compatibility
-        const auth = cam.user ? `${encodeURIComponent(cam.user)}${cam.password ? `:${encodeURIComponent(cam.password)}` : ''}@` : '';
-        const url = `rtsp://${auth}${cam.ip}`;
-        inputs = [{ path: url, roles: ['detect', ...(cam.record !== false ? ['record'] : [])] }];
-      }
-
-      cameras[cam.name] = {
-        ffmpeg: {
-          inputs: inputs,
-        },
-        objects: {
-          track: cam.objects ?? ['person'],
-        },
-        detect: { enabled: true },
-        record: { enabled: cam.record !== false },
-      };
-    }
-
-    // Preserve existing config structure, only update cameras
-    const finalConfig = {
-      ...existingConfig,
-      cameras,
-    };
-
-    // Ensure parent dir exists
-    await this.fs.createDirectory(path.dirname(filePath));
-
-    const yamlText = yaml.stringify(finalConfig);
-    await this.fs.writeTextFile(filePath, yamlText);
-  }
 
   private normalizeTimeMachineQuota(quota: string) {
     const normalized = String(quota || '')
@@ -1122,7 +877,11 @@ export class ConfigService {
     }
   }
 
-  private async waitForStableFile(filePath: string, minMtimeMs: number, opts?: { timeoutMs?: number; pollMs?: number; stableForMs?: number }) {
+  private async waitForStableFile(
+    filePath: string,
+    minMtimeMs: number,
+    opts?: { timeoutMs?: number; pollMs?: number; stableForMs?: number; timeoutError?: string },
+  ) {
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     const timeoutMs = Number(opts?.timeoutMs ?? process.env.USB_OUTPUT_WAIT_TIMEOUT_MS ?? 0);
@@ -1136,7 +895,7 @@ export class ConfigService {
 
     // eslint-disable-next-line no-constant-condition
     while (true) {
-      if (timeoutMs > 0 && Date.now() - startedAt > timeoutMs) throw new Error('Timed out waiting for USB output');
+      if (timeoutMs > 0 && Date.now() - startedAt > timeoutMs) throw new Error(opts?.timeoutError ?? 'Timed out waiting for USB output');
 
       try {
         const st = await fs.promises.stat(filePath);
@@ -1356,5 +1115,379 @@ export class ConfigService {
     await this.fs.writeTextFile(selectedFile, JSON.stringify([], null, 2));
 
     return { ok: true };
+  }
+
+  // ====== Drive Setup & ZFS Pool (file-based state) ======
+
+  async scanDrives(): Promise<{
+    timestamp?: string;
+    devices: Array<{
+      name: string;
+      device: string;
+      size: string;
+      sizeBytes?: number | null;
+      type: string;
+      model?: string | null;
+      serial?: string | null;
+      rota?: boolean;
+      mountpoint?: string | null;
+    }>;
+    error?: string;
+  }> {
+    const { mtimeMs } = await this.writeCommand('drive-scan');
+    const driveListFile = path.join(this.getStateDir(), 'drive_list.json');
+
+    try {
+      await this.waitForStableFile(driveListFile, mtimeMs, {
+        timeoutMs: 30000,
+        pollMs: 500,
+        stableForMs: 1000,
+        timeoutError: 'Timed out waiting for drive scan output',
+      });
+    } catch (e: any) {
+      const err = await this.readErrorStatusIfNewer(mtimeMs);
+      return { devices: [], error: err || String(e?.message || e) };
+    }
+
+    const err = await this.readErrorStatusIfNewer(mtimeMs);
+    if (err) return { devices: [], error: err };
+
+    try {
+      const text = await this.fs.readTextFile(driveListFile);
+      const data = JSON.parse(text || 'null');
+      const raw = data && typeof data === 'object' && Array.isArray((data as any).devices) ? (data as any).devices : [];
+      return {
+        timestamp: data?.timestamp,
+        devices: raw,
+      };
+    } catch {
+      return { devices: [], error: 'Failed to parse drive_list.json' };
+    }
+  }
+
+  async getScannedDrives(): Promise<{
+    timestamp?: string;
+    devices: Array<{
+      name: string;
+      device: string;
+      size: string;
+      sizeBytes?: number | null;
+      type: string;
+      model?: string | null;
+      serial?: string | null;
+      rota?: boolean;
+      mountpoint?: string | null;
+    }>;
+    error?: string;
+  }> {
+    const driveListFile = path.join(this.getStateDir(), 'drive_list.json');
+    try {
+      if (await this.fs.pathExists(driveListFile)) {
+        const text = await this.fs.readTextFile(driveListFile);
+        const data = JSON.parse(text || 'null');
+        const raw = data && typeof data === 'object' && Array.isArray((data as any).devices) ? (data as any).devices : [];
+        return {
+          timestamp: data?.timestamp,
+          devices: raw,
+        };
+      }
+    } catch {}
+    return { devices: [] };
+  }
+
+  async createZpool(params: {
+    poolName?: string;
+    mountpoint?: string;
+    raidType: string;
+    drives: string[];
+  }): Promise<{
+    ok: boolean;
+    status: string;
+    message?: string;
+    error?: string;
+    poolName?: string;
+    mountpoint?: string;
+    appDataPath?: string;
+    raidType?: string;
+    drives?: string[];
+  }> {
+    const poolName = (params.poolName || 'mypool').trim();
+    const mountpoint = (params.mountpoint || '/mnt/storage').trim();
+    const raidType = (params.raidType || 'stripe').trim().toLowerCase();
+    const drives = Array.isArray(params.drives) ? params.drives : [];
+
+    if (drives.length === 0) {
+      return { ok: false, status: 'error', error: 'At least one drive must be selected for pool creation.' };
+    }
+
+    const driveCount = drives.length;
+    if (raidType === 'mirror' && driveCount < 2) {
+      return { ok: false, status: 'error', error: `Mirror requires at least 2 drives (selected: ${driveCount}).` };
+    }
+    if (raidType === 'raidz1' && driveCount < 3) {
+      return { ok: false, status: 'error', error: `RAIDZ1 requires at least 3 drives (selected: ${driveCount}).` };
+    }
+    if (raidType === 'raidz2' && driveCount < 4) {
+      return { ok: false, status: 'error', error: `RAIDZ2 requires at least 4 drives (selected: ${driveCount}).` };
+    }
+    if (raidType === 'raidz3' && driveCount < 5) {
+      return { ok: false, status: 'error', error: `RAIDZ3 requires at least 5 drives (selected: ${driveCount}).` };
+    }
+
+    const stateDir = this.getStateDir();
+    await this.fs.createDirectory(stateDir);
+
+    const configPayload = {
+      poolName,
+      mountpoint,
+      raidType,
+      drives,
+    };
+
+    const configFile = path.join(stateDir, 'zpool_create.json');
+    await this.fs.writeTextFile(configFile, JSON.stringify(configPayload, null, 2));
+
+    const { mtimeMs } = await this.writeCommand('zpool-create');
+    const statusFile = path.join(stateDir, 'zpool_create_status.json');
+
+    try {
+      await this.waitForStableFile(statusFile, mtimeMs, {
+        timeoutMs: 60000,
+        pollMs: 1000,
+        stableForMs: 1500,
+        timeoutError: 'Timed out waiting for ZFS pool creation on host',
+      });
+    } catch (e: any) {
+      const err = await this.readErrorStatusIfNewer(mtimeMs);
+      return { ok: false, status: 'error', error: err || String(e?.message || e) || 'Timed out waiting for ZFS pool creation on host' };
+    }
+
+    const err = await this.readErrorStatusIfNewer(mtimeMs);
+    if (err) return { ok: false, status: 'error', error: err };
+
+    try {
+      const text = await this.fs.readTextFile(statusFile);
+      const data = JSON.parse(text || 'null');
+      if (data && typeof data === 'object') {
+        if (data.status === 'success' || data.ok === true) {
+          // Update app-data path setting to /mnt/storage/smritimegh automatically
+          const targetAppDataPath = '/mnt/storage/smritimegh';
+          try {
+            await this.config.setUserSettings({ appDataPath: targetAppDataPath });
+          } catch (updateErr) {
+            // Fallback: update state/settings.json directly
+            try {
+              const settingsPath = path.join(stateDir, 'settings.json');
+              let currentSettings: any = {};
+              if (await this.fs.pathExists(settingsPath)) {
+                const sRaw = await this.fs.readTextFile(settingsPath);
+                currentSettings = JSON.parse(sRaw || '{}');
+              }
+              currentSettings.appDataPath = targetAppDataPath;
+              await this.fs.writeTextFile(settingsPath, JSON.stringify(currentSettings, null, 2));
+            } catch {}
+          }
+
+          // Update process.env and .env if present
+          try {
+            process.env.RUNTIPI_APP_DATA_PATH = targetAppDataPath;
+            const envPath = path.join(this.config.getConfig()?.directories?.dataDir || '/data', '.env');
+            if (await this.fs.pathExists(envPath)) {
+              let envContent = (await this.fs.readTextFile(envPath)) || '';
+              if (envContent.includes('RUNTIPI_APP_DATA_PATH=')) {
+                envContent = envContent.replace(/^RUNTIPI_APP_DATA_PATH=.*$/m, `RUNTIPI_APP_DATA_PATH=${targetAppDataPath}`);
+              } else {
+                envContent += `\nRUNTIPI_APP_DATA_PATH=${targetAppDataPath}\n`;
+              }
+              await this.fs.writeTextFile(envPath, envContent);
+            }
+          } catch {}
+
+          return {
+            ok: true,
+            status: 'success',
+            message: `ZFS pool '${poolName}' created at '${mountpoint}'. App data path updated to '${targetAppDataPath}'.`,
+            poolName,
+            mountpoint,
+            appDataPath: targetAppDataPath,
+            raidType,
+            drives,
+          };
+        }
+        return {
+          ok: false,
+          status: 'error',
+          error: data.error || 'ZFS pool creation failed on host.',
+        };
+      }
+    } catch {
+      return { ok: false, status: 'error', error: 'Failed to read zpool_create_status.json' };
+    }
+
+    return { ok: false, status: 'error', error: 'Unknown response from pool creation handler' };
+  }
+
+  async getZpoolStatus(): Promise<{
+    poolName?: string;
+    mountpoint?: string;
+    health?: string;
+    size?: number;
+    alloc?: number;
+    free?: number;
+    percentUsed?: number;
+    appDataPath?: string;
+    exists: boolean;
+    error?: string;
+    layout?: string;
+    drives?: any[];
+  }> {
+    const stateDir = this.getStateDir();
+    const conf = this.config.getConfig();
+    const appDataPath = conf?.userSettings?.appDataPath || '';
+
+    // 1. Check /var/lib/smritimegh-setup/pool-state.json from host setup agent
+    let setupMeta: any = null;
+    try {
+      const setupPoolFile = '/var/lib/smritimegh-setup/pool-state.json';
+      if (await this.fs.pathExists(setupPoolFile)) {
+        const txt = await this.fs.readTextFile(setupPoolFile);
+        setupMeta = JSON.parse(txt || 'null');
+      }
+    } catch {}
+
+    // 2. Check system_status from multiple potential state directories
+    const candidates = [
+      path.join(stateDir, 'system_status'),
+      path.join(stateDir, 'system_status.tmp'),
+      '/opt/smritimegh/state/system_status',
+      '/mnt/storage/smritimegh/state/system_status',
+    ];
+    let parsed: any = null;
+
+    for (const c of candidates) {
+      try {
+        if (await this.fs.pathExists(c)) {
+          const txt = await this.fs.readTextFile(c);
+          parsed = JSON.parse(txt || 'null');
+          if (parsed && typeof parsed === 'object') break;
+        }
+      } catch {}
+    }
+
+    if (parsed && typeof parsed === 'object') {
+      const pools: any[] = Array.isArray(parsed.pools) ? parsed.pools : [];
+      const targetName = (setupMeta?.pool_name || setupMeta?.poolName || 'mypool').toLowerCase();
+      const matchedPool = pools.find((p) => String(p?.name || '').toLowerCase() === targetName) || pools[0];
+
+      if (matchedPool) {
+        return {
+          poolName: matchedPool.name || setupMeta?.pool_name || setupMeta?.poolName || 'mypool',
+          mountpoint: setupMeta?.mountpoint || '/mnt/storage',
+          health: matchedPool.health || setupMeta?.health || 'ONLINE',
+          size: Number(matchedPool.size ?? parsed.totalSize ?? 0),
+          alloc: Number(matchedPool.alloc ?? parsed.totalAlloc ?? 0),
+          free: Number(matchedPool.free ?? parsed.totalFree ?? 0),
+          percentUsed: Number(matchedPool.cap ?? parsed.percentUsed ?? 0),
+          layout: setupMeta?.layout || matchedPool.layout,
+          drives: setupMeta?.expected_drives || matchedPool.drives,
+          appDataPath: appDataPath || setupMeta?.mountpoint || '/mnt/storage/smritimegh',
+          exists: true,
+        };
+      }
+    }
+
+    // 3. Fallback: pool-state.json exists from setup agent
+    if (setupMeta && typeof setupMeta === 'object' && (setupMeta.pool_name || setupMeta.poolName)) {
+      return {
+        poolName: setupMeta.pool_name || setupMeta.poolName || 'smritimegh',
+        mountpoint: setupMeta.mountpoint || '/mnt/storage',
+        health: setupMeta.health || 'ONLINE',
+        layout: setupMeta.layout,
+        drives: setupMeta.expected_drives,
+        appDataPath: appDataPath || setupMeta.mountpoint || '/mnt/storage/smritimegh',
+        exists: true,
+      };
+    }
+
+    // 4. Fallback: Check zpool_create_status.json
+    try {
+      const createStatusFile = path.join(stateDir, 'zpool_create_status.json');
+      if (await this.fs.pathExists(createStatusFile)) {
+        const txt = await this.fs.readTextFile(createStatusFile);
+        const data = JSON.parse(txt || 'null');
+        if (data && (data.status === 'success' || data.ok === true)) {
+          return {
+            poolName: data.poolName || 'mypool',
+            mountpoint: data.mountpoint || '/mnt/storage',
+            health: 'ONLINE',
+            layout: data.raidType,
+            drives: data.drives,
+            appDataPath: appDataPath || '/mnt/storage/smritimegh',
+            exists: true,
+          };
+        }
+      }
+    } catch {}
+
+    return {
+      exists: false,
+      appDataPath,
+    };
+  }
+
+  // ===== Setup Mode Methods =====
+  async getSetupStatus(): Promise<{ setup: boolean; message?: string }> {
+    const stateDir = this.getStateDir();
+    const candidateFiles = [
+      path.join(stateDir, 'boot-config.json'),
+      '/var/lib/smritimegh-setup/boot-config.json',
+    ];
+
+    for (const file of candidateFiles) {
+      try {
+        if (await this.fs.pathExists(file)) {
+          const txt = await this.fs.readTextFile(file);
+          const data = JSON.parse(txt || '{}');
+          if (typeof data?.setup === 'boolean') {
+            return { setup: data.setup };
+          }
+        }
+      } catch {}
+    }
+
+    return { setup: false };
+  }
+
+  async triggerSetup(targetSetup?: boolean): Promise<{ setup: boolean; message?: string }> {
+    const stateDir = this.getStateDir();
+    await this.fs.createDirectory(stateDir);
+
+    let nextSetup = targetSetup;
+    if (typeof nextSetup !== 'boolean') {
+      const current = await this.getSetupStatus();
+      nextSetup = !current.setup;
+    }
+
+    // Persist to local state boot-config.json as well so UI sees the change immediately
+    try {
+      const localFile = path.join(stateDir, 'boot-config.json');
+      let data: any = { schema_version: 1, setup: nextSetup, generation: 1 };
+      if (await this.fs.pathExists(localFile)) {
+        const txt = await this.fs.readTextFile(localFile);
+        data = JSON.parse(txt || '{}');
+        data.setup = nextSetup;
+        data.generation = (Number(data.generation) || 1) + 1;
+      }
+      data.updated_at = new Date().toISOString();
+      await this.fs.writeTextFile(localFile, JSON.stringify(data, null, 2));
+    } catch {}
+
+    // When from UI user click save it will write setup in command.txt file
+    await this.writeCommand('setup');
+
+    return {
+      setup: nextSetup,
+      message: 'Setup command written. System reboot initiated.',
+    };
   }
 }

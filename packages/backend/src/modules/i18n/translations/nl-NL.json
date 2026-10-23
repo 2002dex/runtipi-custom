@@ -68,7 +68,7 @@
   "APP_ERROR_SAVE_CONFIG": "Fout bij het opslaan van configuratie voor app {{id}}",
   "APP_ERROR_PORT_ALREADY_IN_USE": "Poort {{port}} is al in gebruik door app {{id}}",
   "APP_ERROR_EVENT_IN_PROGRESS": "Voor app {{id}} is er al een event in uitvoering. Wacht tot het is voltooid of tot het is verlopen.",
-  "APP_ERROR_COMPOSE_SCHEMA_TOO_OLD": "Deze app gebruikt een verouderde configuratieformaat (versie {{version}}) dat niet langer wordt ondersteund. Update Runtipi naar de nieuwste versie om deze app te installeren.",
+  "APP_ERROR_COMPOSE_SCHEMA_TOO_OLD": "Deze app gebruikt een verouderde configuratieformaat (versie {{version}}) dat niet langer wordt ondersteund. Update Smritimegh naar de nieuwste versie om deze app te installeren.",
   "APP_COMPOSE_SCHEMA_OUTDATED_ALERT_TITLE": "Verouderde App Configuratie",
   "APP_COMPOSE_SCHEMA_OUTDATED_ALERT_SUBTITLE": "Deze app gebruikt een ouder configuratieformaat (versie {{version}}) en kan incompatibel worden met toekomstige updates. Controleer op app updates of neem contact op met de app beheerder.",
   "CUSTOM_APP_ERROR_DUPLICATE_NAME": "Een custom app met de naam {{name}} bestaat al",

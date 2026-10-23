@@ -197,18 +197,18 @@ export default function UtilityPage() {
                   {/* Windows */}
                   <div className="col-md-6">
                     <div className="card card-body bg-light-subtle p-3 h-100">
-                      <div className="fw-bold mb-2 d-flex align-items-center gap-2">
+                      <div className="fw-bold mb-2 d-flex align-items-center gap-2 text-body">
                         <IconBrandWindows size={18} />
                         <span>{t('UTILITY_SSH_HELP_WINDOWS', 'Windows (PowerShell / CMD)')}</span>
                       </div>
-                      <div className="d-flex align-items-center justify-content-between font-monospace bg-dark text-white p-2 rounded">
-                        <code>{info.ssh.connectionHelp.windows}</code>
+                      <div className="d-flex align-items-center justify-content-between font-monospace bg-body-secondary border p-2 rounded">
+                        <code className="text-body bg-transparent p-0 user-select-all">{info.ssh.connectionHelp.windows}</code>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => copyToClipboard(info.ssh.connectionHelp.windows, 'Windows command')}
                           aria-label="Copy Windows Command"
-                          className="text-white ms-2"
+                          className="text-secondary ms-2"
                         >
                           <IconCopy size={16} />
                         </Button>
@@ -219,18 +219,18 @@ export default function UtilityPage() {
                   {/* Linux */}
                   <div className="col-md-6">
                     <div className="card card-body bg-light-subtle p-3 h-100">
-                      <div className="fw-bold mb-2 d-flex align-items-center gap-2">
+                      <div className="fw-bold mb-2 d-flex align-items-center gap-2 text-body">
                         <IconTerminal2 size={18} />
                         <span>{t('UTILITY_SSH_HELP_LINUX', 'Linux')}</span>
                       </div>
-                      <div className="d-flex align-items-center justify-content-between font-monospace bg-dark text-white p-2 rounded">
-                        <code>{info.ssh.connectionHelp.linux}</code>
+                      <div className="d-flex align-items-center justify-content-between font-monospace bg-body-secondary border p-2 rounded">
+                        <code className="text-body bg-transparent p-0 user-select-all">{info.ssh.connectionHelp.linux}</code>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => copyToClipboard(info.ssh.connectionHelp.linux, 'Linux command')}
                           aria-label="Copy Linux Command"
-                          className="text-white ms-2"
+                          className="text-secondary ms-2"
                         >
                           <IconCopy size={16} />
                         </Button>
@@ -241,18 +241,18 @@ export default function UtilityPage() {
                   {/* macOS */}
                   <div className="col-md-6">
                     <div className="card card-body bg-light-subtle p-3 h-100">
-                      <div className="fw-bold mb-2 d-flex align-items-center gap-2">
+                      <div className="fw-bold mb-2 d-flex align-items-center gap-2 text-body">
                         <IconBrandApple size={18} />
                         <span>{t('UTILITY_SSH_HELP_MAC', 'macOS')}</span>
                       </div>
-                      <div className="d-flex align-items-center justify-content-between font-monospace bg-dark text-white p-2 rounded">
-                        <code>{info.ssh.connectionHelp.mac}</code>
+                      <div className="d-flex align-items-center justify-content-between font-monospace bg-body-secondary border p-2 rounded">
+                        <code className="text-body bg-transparent p-0 user-select-all">{info.ssh.connectionHelp.mac}</code>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => copyToClipboard(info.ssh.connectionHelp.mac, 'macOS command')}
                           aria-label="Copy macOS Command"
-                          className="text-white ms-2"
+                          className="text-secondary ms-2"
                         >
                           <IconCopy size={16} />
                         </Button>
@@ -263,24 +263,25 @@ export default function UtilityPage() {
                   {/* PuTTY */}
                   <div className="col-md-6">
                     <div className="card card-body bg-light-subtle p-3 h-100">
-                      <div className="fw-bold mb-2 d-flex align-items-center gap-2">
+                      <div className="fw-bold mb-2 d-flex align-items-center gap-2 text-body">
                         <IconTerminal size={18} />
                         <span>{t('UTILITY_SSH_HELP_PUTTY', 'PuTTY')}</span>
                       </div>
-                      <div className="d-flex align-items-center justify-content-between font-monospace bg-dark text-white p-2 rounded mb-2">
-                        <code>{info.ssh.connectionHelp.putty}</code>
+                      <div className="d-flex align-items-center justify-content-between font-monospace bg-body-secondary border p-2 rounded mb-2">
+                        <code className="text-body bg-transparent p-0 user-select-all">{info.ssh.connectionHelp.putty}</code>
                         <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => copyToClipboard(info.ssh.connectionHelp.putty, 'PuTTY command')}
                           aria-label="Copy PuTTY Command"
-                          className="text-white ms-2"
+                          className="text-secondary ms-2"
                         >
                           <IconCopy size={16} />
                         </Button>
                       </div>
-                      <div className="text-muted small">
-                        Host Name: <strong>{info.ssh.host}</strong> | Port: <strong>{info.ssh.port}</strong>
+                      <div className="text-secondary small">
+                        Host Name: <strong className="text-body">{info.ssh.host}</strong> | Port:{' '}
+                        <strong className="text-body">{info.ssh.port}</strong>
                       </div>
                     </div>
                   </div>

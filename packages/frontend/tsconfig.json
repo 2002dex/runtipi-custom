@@ -18,7 +18,8 @@
     "jsx": "preserve",
     "lib": ["es2022", "dom", "dom.iterable"],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@runtipi/common/*": ["../common/src/*"]
     },
     "types": ["@testing-library/jest-dom"],
     "rootDirs": [".", "./.react-router/types"]

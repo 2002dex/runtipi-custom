@@ -6,7 +6,6 @@ import { AppLifecycleService } from '@/modules/app-lifecycle/app-lifecycle.servi
 import {
   InfoDto,
   AppStatusDto,
-  FrigateConfigDto,
   SyncResponseDto,
   SetUserDto,
   EntriesDto,
@@ -27,6 +26,12 @@ import {
   SmbSharesConfigDto,
   SmbSharesStatusDto,
   Ipv6VerifyDto,
+  DriveListDto,
+  ZpoolCreateDto,
+  ZpoolCreateStatusDto,
+  ZpoolStatusDto,
+  SetupStatusDto,
+  SetupUpdateDto,
 } from './dto/config.dto';
 
 @Controller('config')
@@ -51,38 +56,11 @@ export class ConfigController {
     return Ipv6VerifyDto.parse(res, { reportOnly: true });
   }
 
-  @Get('frigate/status')
-  @ApiResponse({ type: AppStatusDto })
-  async frigateStatus(): Promise<AppStatusDto> {
-    const res = await this.cfg.getFrigateStatus();
-    return AppStatusDto.parse(res, { reportOnly: true });
-  }
-
   @Get('jellyfin/status')
   @ApiResponse({ type: AppStatusDto })
   async jellyfinStatus(): Promise<AppStatusDto> {
     const res = await this.cfg.getJellyfinStatus();
     return AppStatusDto.parse(res, { reportOnly: true });
-  }
-
-  @Get('frigate/config')
-  @ApiResponse({ type: FrigateConfigDto })
-  async getFrigateConfig(): Promise<FrigateConfigDto> {
-    const cfg = await this.cfg.readFrigateConfig();
-    return FrigateConfigDto.parse(cfg, { reportOnly: true });
-  }
-
-  @Put('frigate/config')
-  @ApiResponse({ type: AppStatusDto })
-  async updateFrigateConfig(@Body() body: FrigateConfigDto): Promise<AppStatusDto> {
-    const validatedBody = FrigateConfigDto.parse(body, { reportOnly: true });
-    await this.cfg.writeFrigateConfig(validatedBody);
-    // If Frigate is installed, trigger a restart using app-lifecycle
-    const status = await this.cfg.getFrigateStatus();
-    if (status.installed && status.urn) {
-      await this.appLifecycle.restartApp({ appUrn: status.urn });
-    }
-    return AppStatusDto.parse({ installed: true, urn: status.urn }, { reportOnly: true });
   }
 
   @Post('sync/jellyfin')
@@ -274,6 +252,60 @@ export class ConfigController {
     if (!validatedBody?.device) throw new HttpException('device is required', HttpStatus.BAD_REQUEST);
     const res = await this.cfg.unmountUsbDevice(validatedBody.device);
     return UsbOpDto.parse(res, { reportOnly: true });
+  }
+
+  // ===== Drive Setup & ZFS Pool endpoints =====
+  @Post('drives/scan')
+  @ApiResponse({ type: DriveListDto })
+  async scanDrives(): Promise<DriveListDto> {
+    const res = await this.cfg.scanDrives();
+    return DriveListDto.parse(res, { reportOnly: true });
+  }
+
+  @Get('drives/list')
+  @ApiResponse({ type: DriveListDto })
+  async getDrivesList(): Promise<DriveListDto> {
+    const res = await this.cfg.getScannedDrives();
+    return DriveListDto.parse(res, { reportOnly: true });
+  }
+
+  @Post('zpool/create')
+  @ApiResponse({ type: ZpoolCreateStatusDto })
+  async createZpool(@Body() body: ZpoolCreateDto): Promise<ZpoolCreateStatusDto> {
+    const validatedBody = ZpoolCreateDto.parse(body, { reportOnly: true });
+    try {
+      const res = await this.cfg.createZpool(validatedBody);
+      if (!res.ok) {
+        throw new HttpException(res.error || 'Failed to create ZFS pool', HttpStatus.BAD_REQUEST);
+      }
+      return ZpoolCreateStatusDto.parse(res, { reportOnly: true });
+    } catch (e: any) {
+      if (e instanceof HttpException) throw e;
+      throw new HttpException(e?.message || 'Failed to create ZFS pool', HttpStatus.BAD_REQUEST);
+    }
+  }
+
+  @Get('zpool/status')
+  @ApiResponse({ type: ZpoolStatusDto })
+  async getZpoolStatus(): Promise<ZpoolStatusDto> {
+    const res = await this.cfg.getZpoolStatus();
+    return ZpoolStatusDto.parse(res, { reportOnly: true });
+  }
+
+  // ===== Setup Mode endpoints =====
+  @Get('setup')
+  @ApiResponse({ type: SetupStatusDto })
+  async getSetupStatus(): Promise<SetupStatusDto> {
+    const res = await this.cfg.getSetupStatus();
+    return SetupStatusDto.parse(res, { reportOnly: true });
+  }
+
+  @Post('setup')
+  @ApiResponse({ type: SetupStatusDto })
+  async triggerSetup(@Body() body?: SetupUpdateDto): Promise<SetupStatusDto> {
+    const validatedBody = body ? SetupUpdateDto.parse(body, { reportOnly: true }) : undefined;
+    const res = await this.cfg.triggerSetup(validatedBody?.setup);
+    return SetupStatusDto.parse(res, { reportOnly: true });
   }
 }
 
