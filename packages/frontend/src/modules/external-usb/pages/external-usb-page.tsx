@@ -59,38 +59,46 @@ export default function ExternalUsbPage() {
     const loadSelection = async () => {
       try {
         const res = await authenticatedFetch('/api/config/usb/selected');
-        if (!res.ok) return;
-        const data = await res.json();
-        const dev = typeof data?.device === 'string' && data.device ? data.device : null;
-        const app = typeof data?.app === 'string' && data.app ? data.app : '';
-        const mounted = Boolean(data?.mounted);
+        let dev: string | null = null;
+        let mounted = false;
 
-        if (dev) {
-          setSelectedDevice(dev);
-          if (app) {
-            setSelectedApp(app);
-            if (app === 'backup') {
-              setActiveTab('backup');
+        if (res.ok) {
+          const data = await res.json();
+          dev = typeof data?.device === 'string' && data.device ? data.device : null;
+          const app = typeof data?.app === 'string' && data.app ? data.app : '';
+          mounted = Boolean(data?.mounted);
+
+          if (dev) {
+            setSelectedDevice(dev);
+            if (app) {
+              setSelectedApp(app);
+              if (app === 'backup') {
+                setActiveTab('backup');
+              }
             }
+            setIsMounted(mounted);
+          } else {
+            setIsMounted(false);
           }
-          setIsMounted(mounted);
+        }
 
-          try {
-            const scanRes = await authenticatedFetch('/api/config/usb/scan', { method: 'POST' });
-            const scanData = await scanRes.json();
-            if (!scanRes.ok || scanData?.error) return;
-            const list: UsbDevice[] = Array.isArray(scanData?.devices) ? scanData.devices : [];
+        // Fetch previously scanned devices without triggering a scan command
+        try {
+          const listRes = await authenticatedFetch('/api/config/usb/list');
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const list: UsbDevice[] = Array.isArray(listData?.devices) ? listData.devices : [];
             setDevices(list);
-            const matched = list.find((d: UsbDevice) => d.device === dev);
-            // Preserve mounted state if backend reported mounted or matched device has mountpoint
-            if (mounted || Boolean(matched?.mountpoint)) {
-              setIsMounted(true);
+            if (dev) {
+              const matched = list.find((d: UsbDevice) => d.device === dev);
+              // Preserve mounted state if backend reported mounted or matched device has mountpoint
+              if (mounted || Boolean(matched?.mountpoint)) {
+                setIsMounted(true);
+              }
             }
-          } catch {
-            // ignore scan errors
           }
-        } else {
-          setIsMounted(false);
+        } catch {
+          // ignore list fetch errors
         }
       } catch {
         // ignore errors
@@ -142,7 +150,7 @@ export default function ExternalUsbPage() {
   }, [activeTab, authenticatedFetch]);
 
   const refreshList = async () => {
-    const res = await authenticatedFetch('/api/config/usb/scan', { method: 'POST' });
+    const res = await authenticatedFetch('/api/config/usb/list');
     const data = await res.json();
     if (!res.ok) throw new Error(data?.message || `Request failed: ${res.status}`);
     if (data?.error) throw new Error(String(data.error));
@@ -293,6 +301,8 @@ export default function ExternalUsbPage() {
       await refreshList();
       setIsMounted(false);
       setSelectedApp('');
+      setSelectedDevice(null);
+      setCopyStatus(null);
       toast.success(t('EXTERNAL_USB_UNMOUNT_SUCCESS', 'Device unmounted successfully'));
     } catch (e: any) {
       const msg = String(e);

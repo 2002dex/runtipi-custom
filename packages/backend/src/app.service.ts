@@ -63,9 +63,9 @@ export class AppService {
 
       await this.marketplaceService.initialize();
 
-      // Every 12 hours, check for updates to the apps repo
+       // Every 15 minutes, check for updates to the apps repo
       if (__prod__) {
-        this.repoQueue.publishRepeatable({ command: 'update_all' }, '0 */12 * * *');
+        this.repoQueue.publishRepeatable({ command: 'update_all' }, '*/15 * * * *');
       }
       this.systemEventsQueue.publishRepeatable({ command: 'sync_app_statuses' }, '*/5 * * * *');
 

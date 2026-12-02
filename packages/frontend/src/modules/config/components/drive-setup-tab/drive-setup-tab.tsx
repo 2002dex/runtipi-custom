@@ -522,7 +522,7 @@ export function DriveSetupTab() {
                 {t('DRIVE_SETUP_POOL_NAME', 'Pool Name')}
               </div>
               <div className="fs-4 fw-bold text-body font-monospace">
-                {poolStatus.poolName || 'sm-pool'}
+                {poolStatus.poolName || 'mypool'}
               </div>
               <div className="text-secondary small mt-2 font-monospace">
                 {poolStatus.mountpoint || '/mnt/storage'}
@@ -573,7 +573,7 @@ export function DriveSetupTab() {
                     {t('DRIVE_SETUP_POOL_NAME_LABEL', 'Pool Name')}
                   </td>
                   <td className="fw-semibold text-body font-monospace">
-                    {poolStatus.poolName || 'sm-pool'}
+                    {poolStatus.poolName || 'mypool'}
                   </td>
                 </tr>
                 <tr>

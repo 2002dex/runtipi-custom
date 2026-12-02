@@ -127,7 +127,7 @@ export const InstallForm: React.FC<IProps> = ({ formFields = [], info, onSubmit,
             label={t('APP_INSTALL_FORM_DOMAIN_NAME')}
             error={errors.domain?.message}
             disabled={loading}
-            placeholder={domain ? `${appName}.${domain}` : `${appName}.example.com`}
+            placeholder={domain ? `${appName}-${domain}` : `${appName}-example.com`}
           />
           <span className="text-muted">{t('APP_INSTALL_FORM_DOMAIN_NAME_HINT')}</span>
         </div>
@@ -156,7 +156,7 @@ export const InstallForm: React.FC<IProps> = ({ formFields = [], info, onSubmit,
                       <Tooltip className="tooltip" anchorSelect=".expose-local-hint">
                         {t('APP_INSTALL_FORM_EXPOSE_LOCAL_HINT', {
                           domain: localDomain,
-                          appId: info.urn.split(':').join('-'),
+                          appId: appName,
                         })}
                       </Tooltip>
                       <span className={clsx('ms-1 form-help expose-local-hint')}>?</span>
@@ -174,7 +174,7 @@ export const InstallForm: React.FC<IProps> = ({ formFields = [], info, onSubmit,
                   label={t('APP_INSTALL_FORM_LOCAL_SUBDOMAIN')}
                   error={errors.localSubdomain?.message}
                   disabled={loading}
-                  placeholder={info.urn.split(':').join('-')}
+                  placeholder={appName}
                 />
               </div>
             )}

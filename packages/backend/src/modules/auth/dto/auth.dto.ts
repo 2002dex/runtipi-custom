@@ -45,8 +45,8 @@ const forwardAuthSchema = type({
 
 const loginResponseSchema = type({
   success: 'boolean',
-  totpSessionId: 'string?',
-  redirectUrl: 'string.url?',
+  'totpSessionId?': 'string | null | undefined',
+  'redirectUrl?': 'string.url | null | undefined',
 });
 
 const registerResponseSchema = type({

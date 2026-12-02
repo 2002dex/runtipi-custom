@@ -348,7 +348,7 @@ export class ConfigService {
   private async writeJsonFileAtomic(filePath: string, data: unknown) {
     await this.fs.createDirectory(path.dirname(filePath));
     const tmpPath = `${filePath}.tmp.${Date.now()}`;
-    await fs.promises.writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    await fs.promises.writeFile(tmpPath, `${JSON.stringify(data, null, 2)}\r\n`, 'utf8');
     await fs.promises.rename(tmpPath, filePath);
   }
 
@@ -966,6 +966,41 @@ export class ConfigService {
     }
   }
 
+  async getScannedUsbDevices(): Promise<{
+    devices: Array<{
+      device: string;
+      model: string | null;
+      size: string | null;
+      mountpoint: string | null;
+      uuid: string | null;
+      label: string | null;
+    }>;
+    error?: string;
+  }> {
+    const usbList = path.join(this.getStateDir(), 'usb_list.json');
+    try {
+      if (await this.fs.pathExists(usbList)) {
+        const text = await this.fs.readTextFile(usbList);
+        const data = JSON.parse(text || 'null');
+        const raw = data && typeof data === 'object' && Array.isArray((data as any).devices) ? (data as any).devices : [];
+        const devices = (raw as any[])
+          .filter((d) => d && typeof d === 'object' && typeof d.device === 'string')
+          .map((d) => ({
+            device: String(d.device),
+            model: d.model != null ? String(d.model) : null,
+            size: d.size != null ? String(d.size) : null,
+            mountpoint: d.mountpoint != null ? String(d.mountpoint) : null,
+            uuid: d.uuid != null ? String(d.uuid) : null,
+            label: d.label != null ? String(d.label) : null,
+          }));
+        return { devices };
+      }
+    } catch {
+      return { devices: [], error: 'Failed to parse usb_list.json' };
+    }
+    return { devices: [] };
+  }
+
   async mountUsbDevice(device: string): Promise<{ ok: boolean; error?: string }> {
     const stateDir = this.getStateDir();
     await this.fs.createDirectory(stateDir);
@@ -992,6 +1027,22 @@ export class ConfigService {
     const err = await this.readErrorStatusIfNewer(mtimeMs);
     if (err) return { ok: false, error: err };
 
+    try {
+      const statusText = await this.fs.readTextFile(statusFile);
+      const statusData = JSON.parse(statusText || 'null');
+      const mnt = statusData && typeof statusData === 'object' ? statusData.mountpoint : null;
+      if (mnt && (await this.fs.pathExists(usbList))) {
+        const currentListText = await this.fs.readTextFile(usbList);
+        const currentData = JSON.parse(currentListText || 'null');
+        if (currentData && Array.isArray(currentData.devices)) {
+          currentData.devices = currentData.devices.map((d: any) =>
+            d && d.device === device ? { ...d, mountpoint: mnt } : d,
+          );
+          await this.fs.writeTextFile(usbList, JSON.stringify(currentData, null, 2));
+        }
+      }
+    } catch {}
+
     return { ok: true };
   }
 
@@ -1015,6 +1066,20 @@ export class ConfigService {
 
     const err = await this.readErrorStatusIfNewer(mtimeMs);
     if (err) return { ok: false, error: err };
+
+    try {
+      const usbList = path.join(stateDir, 'usb_list.json');
+      if (await this.fs.pathExists(usbList)) {
+        const currentListText = await this.fs.readTextFile(usbList);
+        const currentData = JSON.parse(currentListText || 'null');
+        if (currentData && Array.isArray(currentData.devices)) {
+          currentData.devices = currentData.devices.map((d: any) =>
+            d && d.device === device ? { ...d, mountpoint: null } : d,
+          );
+          await this.fs.writeTextFile(usbList, JSON.stringify(currentData, null, 2));
+        }
+      }
+    } catch {}
 
     return { ok: true };
   }
@@ -1050,6 +1115,23 @@ export class ConfigService {
 
     const err = await this.readErrorStatusIfNewer(mtimeMs);
     if (err) return { ok: false, error: err };
+
+    try {
+      const usbList = path.join(stateDir, 'usb_list.json');
+      const statusText = await this.fs.readTextFile(statusFile);
+      const statusData = JSON.parse(statusText || 'null');
+      const mnt = statusData && typeof statusData === 'object' ? statusData.mountpoint : null;
+      if (mnt && (await this.fs.pathExists(usbList))) {
+        const currentListText = await this.fs.readTextFile(usbList);
+        const currentData = JSON.parse(currentListText || 'null');
+        if (currentData && Array.isArray(currentData.devices)) {
+          currentData.devices = currentData.devices.map((d: any) =>
+            d && d.device === device ? { ...d, mountpoint: mnt } : d,
+          );
+          await this.fs.writeTextFile(usbList, JSON.stringify(currentData, null, 2));
+        }
+      }
+    } catch {}
 
     return { ok: true };
   }
@@ -1297,7 +1379,7 @@ export class ConfigService {
               if (envContent.includes('RUNTIPI_APP_DATA_PATH=')) {
                 envContent = envContent.replace(/^RUNTIPI_APP_DATA_PATH=.*$/m, `RUNTIPI_APP_DATA_PATH=${targetAppDataPath}`);
               } else {
-                envContent += `\nRUNTIPI_APP_DATA_PATH=${targetAppDataPath}\n`;
+                envContent += `\r\nRUNTIPI_APP_DATA_PATH=${targetAppDataPath}\r\n`;
               }
               await this.fs.writeTextFile(envPath, envContent);
             }
@@ -1345,15 +1427,24 @@ export class ConfigService {
     const conf = this.config.getConfig();
     const appDataPath = conf?.userSettings?.appDataPath || '';
 
-    // 1. Check /var/lib/smritimegh-setup/pool-state.json from host setup agent
+    // 1. Check pool-state.json from host setup agent or local state
     let setupMeta: any = null;
-    try {
-      const setupPoolFile = '/var/lib/smritimegh-setup/pool-state.json';
-      if (await this.fs.pathExists(setupPoolFile)) {
-        const txt = await this.fs.readTextFile(setupPoolFile);
-        setupMeta = JSON.parse(txt || 'null');
-      }
-    } catch {}
+    const poolStateCandidates = [
+      path.join(stateDir, 'pool-state.json'),
+      '/var/lib/smritimegh-setup/pool-state.json',
+    ];
+    for (const candidate of poolStateCandidates) {
+      try {
+        if (await this.fs.pathExists(candidate)) {
+          const txt = await this.fs.readTextFile(candidate);
+          const meta = JSON.parse(txt || 'null');
+          if (meta && typeof meta === 'object') {
+            setupMeta = meta;
+            break;
+          }
+        }
+      } catch {}
+    }
 
     // 2. Check system_status from multiple potential state directories
     const candidates = [
@@ -1377,7 +1468,9 @@ export class ConfigService {
     if (parsed && typeof parsed === 'object') {
       const pools: any[] = Array.isArray(parsed.pools) ? parsed.pools : [];
       const targetName = (setupMeta?.pool_name || setupMeta?.poolName || 'mypool').toLowerCase();
-      const matchedPool = pools.find((p) => String(p?.name || '').toLowerCase() === targetName) || pools[0];
+      // Filter out invalid/dummy pool entries (such as "no" from "no pools available" stderr in shell output)
+      const validPools = pools.filter((p) => p?.name && String(p.name).toLowerCase() !== 'no' && p.health);
+      const matchedPool = validPools.find((p) => String(p.name).toLowerCase() === targetName) || (validPools.length > 0 ? validPools[0] : null);
 
       if (matchedPool) {
         return {
@@ -1388,8 +1481,8 @@ export class ConfigService {
           alloc: Number(matchedPool.alloc ?? parsed.totalAlloc ?? 0),
           free: Number(matchedPool.free ?? parsed.totalFree ?? 0),
           percentUsed: Number(matchedPool.cap ?? parsed.percentUsed ?? 0),
-          layout: setupMeta?.layout || matchedPool.layout,
-          drives: setupMeta?.expected_drives || matchedPool.drives,
+          layout: setupMeta?.layout || matchedPool.layout || undefined,
+          drives: setupMeta?.expected_drives || matchedPool.drives || undefined,
           appDataPath: appDataPath || setupMeta?.mountpoint || '/mnt/storage/smritimegh',
           exists: true,
         };

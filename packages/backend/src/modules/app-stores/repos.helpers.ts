@@ -1,6 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import httpModule from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { ConfigurationService } from '@/core/config/configuration.service';
 import { FilesystemService } from '@/core/filesystem/filesystem.service';
@@ -9,6 +11,30 @@ import { Injectable } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import git from 'isomorphic-git';
 import http from 'isomorphic-git/http/node';
+
+// Custom HTTP/HTTPS agents for isomorphic-git to prevent socket timeouts and stale keep-alive connections.
+// Node.js 19+ enables keepAlive: true and sets a 5000ms default socket timeout on https.globalAgent.
+// By setting keepAlive: false and timeout: 120s, git requests avoid using the restrictive 5s global agent
+// and do not reuse stale sockets after days of running between 12-hour cron pulls.
+export const gitHttpsAgent = new https.Agent({
+  keepAlive: false,
+  timeout: 120_000,
+});
+
+export const gitHttpAgent = new httpModule.Agent({
+  keepAlive: false,
+  timeout: 120_000,
+});
+
+export const gitHttp = {
+  request(req: Parameters<typeof http.request>[0]) {
+    const isHttps = req.url.startsWith('https:');
+    return http.request({
+      ...req,
+      agent: req.agent ?? (isHttps ? gitHttpsAgent : gitHttpAgent),
+    });
+  },
+};
 
 @Injectable()
 export class ReposHelpers {
@@ -77,6 +103,36 @@ export class ReposHelpers {
   }
 
   /**
+   * Remove any stale git lockfiles left behind if a previous operation was aborted
+   *
+   * @param {string} repoPath
+   */
+  private async cleanStaleLocks(repoPath: string): Promise<void> {
+    const gitDir = path.join(repoPath, '.git');
+    if (!(await this.filesystem.pathExists(gitDir))) {
+      return;
+    }
+
+    const lockFiles = [
+      path.join(gitDir, 'FETCH_HEAD.lock'),
+      path.join(gitDir, 'index.lock'),
+      path.join(gitDir, 'HEAD.lock'),
+      path.join(gitDir, 'config.lock'),
+    ];
+
+    for (const lockFile of lockFiles) {
+      try {
+        if (await this.filesystem.pathExists(lockFile)) {
+          this.logger.warn(`Removing stale lockfile: ${lockFile}`);
+          await fs.promises.unlink(lockFile);
+        }
+      } catch {
+        // ignore if can't unlink
+      }
+    }
+  }
+
+  /**
    * Given a repo url, clone it to the repos folder if it doesn't exist
    *
    * @param {string} url
@@ -104,7 +160,7 @@ export class ReposHelpers {
       await this.ensureDirectoryWithPermissions(path.dirname(repoPath));
       await git.clone({
         fs,
-        http,
+        http: gitHttp,
         dir: repoPath,
         url: repoUrl,
         singleBranch: true,
@@ -143,6 +199,8 @@ export class ReposHelpers {
 
       this.logger.debug(`Pulling repo ${repoUrl} to ${repoPath}`);
 
+      await this.cleanStaleLocks(repoPath);
+
       const currentBranch = await git.currentBranch({
         fs,
         dir: repoPath,
@@ -155,16 +213,38 @@ export class ReposHelpers {
       }
       const remoteBranchRef = `origin/${currentBranch}`;
 
-      const fetchResult = await git.fetch({
-        fs,
-        http,
-        dir: repoPath,
-        url: remoteUrl,
-        ref: currentBranch,
-        depth: 1,
-        singleBranch: true,
-        tags: false,
-      });
+      let fetchResult;
+      const maxAttempts = 2;
+      const retryDelay = process.env.NODE_ENV === 'test' ? 0 : 3000;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          fetchResult = await git.fetch({
+            fs,
+            http: gitHttp,
+            dir: repoPath,
+            url: remoteUrl,
+            ref: currentBranch,
+            depth: 1,
+            singleBranch: true,
+            tags: false,
+          });
+          break;
+        } catch (fetchErr) {
+          if (attempt < maxAttempts) {
+            this.logger.warn(
+              `Attempt ${attempt} to fetch repo ${repoUrl} failed (${(fetchErr as Error)?.message || fetchErr}), retrying in ${retryDelay}ms...`,
+            );
+            if (retryDelay > 0) {
+              await new Promise((resolve) => setTimeout(resolve, retryDelay));
+            }
+            await this.cleanStaleLocks(repoPath);
+          } else {
+            throw fetchErr;
+          }
+        }
+      }
+
       this.logger.debug('Fetch result:', fetchResult, 'Current branch:', currentBranch);
       const targetSha = await git.resolveRef({
         fs,

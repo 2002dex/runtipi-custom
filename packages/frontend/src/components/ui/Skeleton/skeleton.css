@@ -47,10 +47,10 @@
 
 @keyframes rt-skeleton-pulse {
   from {
-    background-color: #d0d0d0;
+    background-color: var(--skeleton-bg-start);
   }
 
   to {
-    background-color: #e0e0e0;
+    background-color: var(--skeleton-bg-end);
   }
 }

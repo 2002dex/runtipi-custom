@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useAuthenticatedFetch } from '@/lib/hooks/use-authenticated-fetch';
 import toast from 'react-hot-toast';
-import { IconCopy } from '@tabler/icons-react';
+import { IconCopy, IconEye, IconEyeClosed } from '@tabler/icons-react';
 import { copyTextToClipboard } from '@/lib/helpers/text-helpers';
 import { DriveSetupTab } from '../components/drive-setup-tab/drive-setup-tab';
 
@@ -358,6 +358,7 @@ export default function ConfigPage() {
   const [success, setSuccess] = useState<string>('');
   const [smbShares, setSmbShares] = useState<SmbSharesStatus>(SMB_SHARES_DEFAULTS);
   const [smbPassword, setSmbPassword] = useState<string>('');
+  const [smbPasswordVisible, setSmbPasswordVisible] = useState<boolean>(false);
   const [smbDeleteShares, setSmbDeleteShares] = useState<string[]>([]);
   const [smbSaving, setSmbSaving] = useState<boolean>(false);
   const [smbError, setSmbError] = useState<string>('');
@@ -829,25 +830,52 @@ export default function ConfigPage() {
 
                   {smbShares.enabled && (
                     <>
-                      <div className="mb-4">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void saveSmbSharesConfig();
+                        }}
+                        autoComplete="off"
+                        className="mb-4"
+                      >
                         <h5 className="mb-2">{t('CONFIG_SMB_CREDENTIALS_TITLE')}</h5>
                         <div className="row g-2 align-items-end">
                           <div className="col-md-4">
-                            <label className="form-label">{t('CONFIG_SMB_USERNAME')}</label>
-                            <input className="form-control" value={smbShares.username} disabled />
+                            <label htmlFor="smb-username" className="form-label">
+                              {t('CONFIG_SMB_USERNAME')}
+                            </label>
+                            <input id="smb-username" name="smb-username" className="form-control" value={smbShares.username} disabled />
                           </div>
                           <div className="col-md-8">
-                            <label className="form-label">{t('CONFIG_SMB_PASSWORD_LABEL')}</label>
-                            <input
-                              className="form-control"
-                              type="password"
-                              value={smbPassword}
-                              onChange={(e) => setSmbPassword(e.target.value)}
-                              placeholder={t('CONFIG_SMB_PASSWORD_PLACEHOLDER')}
-                            />
+                            <label htmlFor="smb-password" className="form-label">
+                              {t('CONFIG_SMB_PASSWORD_LABEL')}
+                            </label>
+                            <div className="input-group">
+                              <input
+                                id="smb-password"
+                                name="smb-password"
+                                className="form-control"
+                                type={smbPasswordVisible ? 'text' : 'password'}
+                                value={smbPassword}
+                                onChange={(e) => setSmbPassword(e.target.value)}
+                                placeholder={t('CONFIG_SMB_PASSWORD_PLACEHOLDER')}
+                                autoComplete="new-password"
+                                disabled={smbSaving}
+                              />
+                              <Button
+                                variant="outline"
+                                type="button"
+                                onClick={() => setSmbPasswordVisible(!smbPasswordVisible)}
+                                aria-label={smbPasswordVisible ? t('APP_INSTALL_FORM_HIDE_PASSWORD', 'Hide password') : t('APP_INSTALL_FORM_SHOW_PASSWORD', 'Show password')}
+                                title={smbPasswordVisible ? t('APP_INSTALL_FORM_HIDE_PASSWORD', 'Hide password') : t('APP_INSTALL_FORM_SHOW_PASSWORD', 'Show password')}
+                                disabled={smbSaving}
+                              >
+                                {smbPasswordVisible ? <IconEyeClosed size={16} /> : <IconEye size={16} />}
+                              </Button>
+                            </div>
                           </div>
                         </div>
-                      </div>
+                      </form>
 
                       <div className="d-flex align-items-center justify-content-between mb-2">
                         <h5 className="m-0">{t('CONFIG_SMB_MANAGE_SHARES_TITLE')}</h5>
@@ -895,6 +923,7 @@ export default function ConfigPage() {
                                 </div>
                                 <div className="col-md-2 d-flex justify-content-end">
                                   <Button
+                                    type="button"
                                     intent="danger"
                                     onClick={() => {
                                       if (isNewShare) {

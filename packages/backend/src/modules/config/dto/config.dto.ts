@@ -16,9 +16,6 @@ const appStatusSchema = type({
 
 export class AppStatusDto extends createArkDto(appStatusSchema, { name: 'AppStatusDto' }) {}
 
-
-
-
 /* ---------- SyncResponse ---------- */
 const syncResponseSchema = type({
   success: 'boolean',
@@ -254,28 +251,28 @@ const zpoolCreateSchema = type({
 const zpoolCreateStatusSchema = type({
   ok: 'boolean',
   status: 'string',
-  message: 'string?',
-  error: 'string?',
-  poolName: 'string?',
-  mountpoint: 'string?',
-  appDataPath: 'string?',
-  raidType: 'string?',
-  drives: type('string[]').optional(),
+  'message?': 'string | null | undefined',
+  'error?': 'string | null | undefined',
+  'poolName?': 'string | null | undefined',
+  'mountpoint?': 'string | null | undefined',
+  'appDataPath?': 'string | null | undefined',
+  'raidType?': 'string | null | undefined',
+  'drives?': 'string[] | null | undefined',
 });
 
 const zpoolStatusSchema = type({
-  poolName: 'string?',
-  mountpoint: 'string?',
-  health: 'string?',
-  size: 'number?',
-  alloc: 'number?',
-  free: 'number?',
-  percentUsed: 'number?',
-  appDataPath: 'string?',
+  'poolName?': 'string | null | undefined',
+  'mountpoint?': 'string | null | undefined',
+  'health?': 'string | null | undefined',
+  'size?': 'number | null | undefined',
+  'alloc?': 'number | null | undefined',
+  'free?': 'number | null | undefined',
+  'percentUsed?': 'number | null | undefined',
+  'appDataPath?': 'string | null | undefined',
   exists: 'boolean',
-  error: 'string?',
-  layout: 'string?',
-  drives: type('object[] | string[]').optional(),
+  'error?': 'string | null | undefined',
+  'layout?': 'string | null | undefined',
+  'drives?': 'object[] | string[] | null | undefined',
 });
 
 export class DriveItemDto extends createArkDto(driveItemSchema, { name: 'DriveItemDto' }) {}
@@ -296,4 +293,3 @@ const setupUpdateSchema = type({
 
 export class SetupStatusDto extends createArkDto(setupStatusSchema, { name: 'SetupStatusDto' }) {}
 export class SetupUpdateDto extends createArkDto(setupUpdateSchema, { name: 'SetupUpdateDto', input: true }) {}
-

@@ -170,6 +170,20 @@ export class ConfigController {
     return UsbListDto.parse(res, { reportOnly: true });
   }
 
+  @Get('usb/list')
+  @ApiResponse({ type: UsbListDto })
+  async getUsbList(): Promise<UsbListDto> {
+    const res = await this.cfg.getScannedUsbDevices();
+    return UsbListDto.parse(res, { reportOnly: true });
+  }
+
+  @Get('usb/scan')
+  @ApiResponse({ type: UsbListDto })
+  async getScannedUsb(): Promise<UsbListDto> {
+    const res = await this.cfg.getScannedUsbDevices();
+    return UsbListDto.parse(res, { reportOnly: true });
+  }
+
   @Get('usb/selected')
   @ApiResponse({ type: UsbSelectedDto })
   async getSelectedUsb(): Promise<UsbSelectedDto> {

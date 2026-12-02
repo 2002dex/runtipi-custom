@@ -11,6 +11,31 @@ import { type } from 'arktype';
 export class FilesystemService {
   constructor(private readonly logger: LoggerService) {}
 
+  public isPathAllowed(filePath: string): boolean {
+    const allowedDirs = [
+      path.resolve(APP_DIR),
+      path.resolve(APP_DATA_DIR),
+      path.resolve(DATA_DIR),
+      path.resolve('/host/proc/'),
+      path.resolve('/tmp/'),
+      path.resolve('/mnt/storage/'),
+      path.resolve('/var/lib/smritimegh-setup/'),
+      path.resolve('/opt/smritimegh/'),
+    ];
+
+    const resolvedPath = path.resolve(filePath);
+
+    for (const dir of allowedDirs) {
+      if (path.relative(dir, resolvedPath).startsWith('..')) {
+        continue;
+      }
+
+      return true;
+    }
+
+    return false;
+  }
+
   public getSafeFilePath(filePath: string): string {
     // Define allowed directories as absolute paths
     const allowedDirs = [
@@ -20,6 +45,8 @@ export class FilesystemService {
       path.resolve('/host/proc/'),
       path.resolve('/tmp/'),
       path.resolve('/mnt/storage/'),
+      path.resolve('/var/lib/smritimegh-setup/'),
+      path.resolve('/opt/smritimegh/'),
     ];
 
     // Resolve and normalize the file path to an absolute path
@@ -143,6 +170,9 @@ export class FilesystemService {
   }
 
   async pathExists(filePath: string): Promise<boolean> {
+    if (!this.isPathAllowed(filePath)) {
+      return false;
+    }
     return fs.promises
       .access(this.getSafeFilePath(filePath))
       .then(() => true)

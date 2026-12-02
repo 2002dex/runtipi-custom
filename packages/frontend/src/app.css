@@ -49,14 +49,38 @@ body {
   color: var(--bs-white);
 }
 
-/* Tabler CSS variable fallbacks for legacy or bootstrap-prefixed vars */
+/* Keep Tabler surfaces and legacy Bootstrap variables in sync with the selected palette. */
 :root,
 [data-bs-theme=light] {
+  --tblr-bg-surface: var(--tblr-gray-50);
+  --tblr-bg-surface-primary: var(--tblr-gray-50);
+  --tblr-bg-surface-secondary: var(--tblr-gray-100);
+  --tblr-bg-surface-tertiary: var(--tblr-gray-100);
+  --tblr-bg-surface-dark: var(--tblr-gray-900);
+  --tblr-bg-forms: var(--tblr-bg-surface);
+  --tblr-bg-forms-disabled: var(--tblr-bg-surface-secondary);
+  --tblr-light-bg-subtle: var(--tblr-bg-surface-secondary);
+  --tblr-body-bg: var(--tblr-gray-100);
+  --tblr-body-color: var(--tblr-gray-800);
+  --skeleton-bg-start: var(--tblr-gray-200);
+  --skeleton-bg-end: var(--tblr-gray-100);
   --bs-secondary-bg: var(--tblr-bg-surface-secondary, #f8fafc);
   --bs-body-bg: var(--tblr-body-bg, #ffffff);
   --bs-body-color: var(--tblr-body-color, #1f2937);
 }
 [data-bs-theme=dark] {
+  --tblr-bg-surface: var(--tblr-gray-800);
+  --tblr-bg-surface-primary: var(--tblr-gray-800);
+  --tblr-bg-surface-secondary: var(--tblr-gray-900);
+  --tblr-bg-surface-tertiary: var(--tblr-gray-800);
+  --tblr-bg-surface-dark: var(--tblr-gray-950);
+  --tblr-bg-forms: var(--tblr-gray-900);
+  --tblr-bg-forms-disabled: var(--tblr-gray-800);
+  --tblr-light-bg-subtle: var(--tblr-bg-surface-secondary);
+  --tblr-body-bg: var(--tblr-gray-900);
+  --tblr-body-color: var(--tblr-gray-200);
+  --skeleton-bg-start: var(--tblr-gray-800);
+  --skeleton-bg-end: var(--tblr-gray-700);
   --bs-secondary-bg: var(--tblr-bg-surface-secondary, #1f2937);
   --bs-body-bg: var(--tblr-body-bg, #111827);
   --bs-body-color: var(--tblr-body-color, #f9fafb);
