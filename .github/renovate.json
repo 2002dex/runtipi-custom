@@ -1,0 +1,69 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["bun", "github-actions", "dockerfile", "docker-compose", "custom.regex"],
+  "minimumReleaseAge": "2 days",
+  "rangeStrategy": "bump",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile(?:\\.dev)?$/"],
+      "matchStrings": [
+        "#\\s*renovate:\\s*datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\s]+?)(?: versioning=(?<versioning>[^\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\s]+?))?\\s+ARG [A-Z0-9_]+_VERSION=\"(?<currentValue>[^\"]+)\""
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["digest", "pinDigest"],
+      "minimumReleaseAge": null
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchPackageNames": ["node"],
+      "matchFileNames": [".github/workflows/ci.yml"],
+      "matchCurrentVersion": "22.x",
+      "allowedVersions": "22.x",
+      "description": "Test the production Docker runtime alongside Node 26."
+    },
+    {
+      "matchManagers": ["bun"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "matchManagers": ["bun"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "bun minor and patch dependencies"
+    },
+    {
+      "matchManagers": ["bun"],
+      "matchPackageNames": ["@nestjs/terminus"],
+      "allowedVersions": "<12.2.0",
+      "description": "Terminus 12.2 loads optional health indicators' peers at application startup."
+    },
+    {
+      "matchPackageNames": ["@types/psl"],
+      "allowedVersions": "<1.11.0",
+      "description": "Keep standalone declarations until psl exposes its bundled types through its export map."
+    },
+    {
+      "matchDatasources": ["github-releases"],
+      "matchPackageNames": ["docker/compose"],
+      "groupName": "bundled binary versions"
+    },
+    {
+      "matchManagers": ["bun"],
+      "matchDepTypes": ["peerDependencies"],
+      "rangeStrategy": "widen",
+      "description": "Preserve supported consumer versions when updating peer dependencies."
+    },
+    {
+      "matchPackageNames": ["typescript"],
+      "matchFileNames": ["packages/backend/package.json"],
+      "allowedVersions": "<7",
+      "description": "Nest CLI requires the programmatic compiler API absent from TypeScript 7.0."
+    }
+  ]
+}

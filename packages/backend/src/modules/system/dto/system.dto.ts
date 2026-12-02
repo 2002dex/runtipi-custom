@@ -8,9 +8,7 @@ const loadSchema = type({
   cpuLoad: 'number = 0',
   memoryTotal: 'number = 0',
   percentUsedMemory: 'number = 0',
-  zpoolName: 'string | null | undefined',
-  zpoolHealth: 'string | null | undefined',
-  zpoolCap: 'number | null | undefined',
+  memorySource: type.enumerated('host', 'cgroup', 'containers'),
 });
 
 // Load

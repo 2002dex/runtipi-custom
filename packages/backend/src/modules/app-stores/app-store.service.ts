@@ -22,18 +22,8 @@ export class AppStoreService {
     this.repoQueue.onEvent(async (data, reply) => {
       switch (data.command) {
         case 'update_all': {
-          const stores = await this.appStoreRepository.getEnabledAppStores();
-          let success = true;
-          const messages: string[] = [];
-
-          for (const store of stores) {
-            const result = await this.repoHelpers.pullRepo(store.url, store.slug);
-            if (!result.success) {
-              success = false;
-              messages.push(`${store.slug}: ${result.message}`);
-            }
-          }
-          await reply({ success, message: success ? 'All repos updated' : messages.join('; ') });
+          await this.pullRepositories();
+          await reply({ success: true, message: 'All repos updated' });
           break;
         }
         case 'clone_all': {
@@ -63,14 +53,19 @@ export class AppStoreService {
     let success = true;
     const messages: string[] = [];
 
+    const failures: string[] = [];
     for (const repo of repositories) {
       this.logger.debug(`Pulling repo ${repo.url}`);
-      const result = await this.repoHelpers.pullRepo(repo.url, repo.slug);
-      if (!result.success) {
-        success = false;
-        messages.push(`${repo.slug}: ${result.message}`);
+      try {
+        const result = await this.repoHelpers.pullRepo(repo.url, repo.slug);
+        if (!result.success) failures.push(repo.slug);
+      } catch (error) {
+        this.logger.error(`Could not refresh app store ${repo.slug}`, error);
+        failures.push(repo.slug);
       }
     }
+
+    if (failures.length) throw new Error(`Could not refresh app store${failures.length === 1 ? '' : 's'} ${failures.join(', ')}`);
 
     return { success, message: success ? undefined : messages.join('; ') };
   }

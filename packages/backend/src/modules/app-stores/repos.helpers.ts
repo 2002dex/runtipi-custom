@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import httpModule from 'node:http';
@@ -103,36 +102,6 @@ export class ReposHelpers {
   }
 
   /**
-   * Remove any stale git lockfiles left behind if a previous operation was aborted
-   *
-   * @param {string} repoPath
-   */
-  private async cleanStaleLocks(repoPath: string): Promise<void> {
-    const gitDir = path.join(repoPath, '.git');
-    if (!(await this.filesystem.pathExists(gitDir))) {
-      return;
-    }
-
-    const lockFiles = [
-      path.join(gitDir, 'FETCH_HEAD.lock'),
-      path.join(gitDir, 'index.lock'),
-      path.join(gitDir, 'HEAD.lock'),
-      path.join(gitDir, 'config.lock'),
-    ];
-
-    for (const lockFile of lockFiles) {
-      try {
-        if (await this.filesystem.pathExists(lockFile)) {
-          this.logger.warn(`Removing stale lockfile: ${lockFile}`);
-          await fs.promises.unlink(lockFile);
-        }
-      } catch {
-        // ignore if can't unlink
-      }
-    }
-  }
-
-  /**
    * Given a repo url, clone it to the repos folder if it doesn't exist
    *
    * @param {string} url
@@ -185,10 +154,8 @@ export class ReposHelpers {
     const repoPath = path.join(dataDir, 'repos', slug);
 
     try {
-      const cloneResult = await this.cloneRepo(repoUrl, slug);
-      if (!cloneResult.success) {
-        return cloneResult;
-      }
+      const cloned = await this.cloneRepo(repoUrl, slug);
+      if (!cloned.success) return cloned;
 
       const [remoteUrl] = this.getRepoBaseUrlAndBranch(repoUrl);
 
@@ -208,7 +175,8 @@ export class ReposHelpers {
       });
       if (!currentBranch) {
         this.logger.warn(`No current branch found for repo ${repoUrl}. Deleting and re-cloning.`);
-        await this.deleteRepo(slug);
+        const removed = await this.deleteRepo(slug);
+        if (!removed.success) return removed;
         return this.cloneRepo(repoUrl, slug);
       }
       const remoteBranchRef = `origin/${currentBranch}`;
@@ -268,12 +236,11 @@ export class ReposHelpers {
 
       this.logger.debug(`Pulled repo ${repoUrl} to ${repoPath}`);
       return { success: true, message: '' };
-    } catch (err) {
-      if (await this.filesystem.pathExists(repoPath)) {
-        this.logger.warn(`Failed to pull repo ${repoUrl}; keeping existing repo at ${repoPath}`);
-        return this.handleRepoError(err);
-      }
+    } catch (error) {
+      if (!this.configuration.get('__prod__')) return this.handleRepoError(error);
 
+      const removed = await this.deleteRepo(slug);
+      if (!removed.success) return removed;
       return this.cloneRepo(repoUrl, slug);
     }
   }
@@ -292,7 +259,7 @@ export class ReposHelpers {
       }
 
       this.logger.info(`Deleting repo ${id} from ${repoPath}`);
-      await this.filesystem.removeDirectory(repoPath);
+      if (!(await this.filesystem.removeDirectory(repoPath))) throw new Error(`Could not remove app store ${id}`);
 
       this.logger.info(`Deleted repo ${id} from ${repoPath}`);
       return { success: true, message: '' };
